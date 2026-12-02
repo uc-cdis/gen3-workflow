@@ -22,8 +22,9 @@ from starlette.status import (
 from gen3workflow import logger
 from gen3workflow.auth import Auth
 from gen3workflow.aws import aws_utils
-from gen3workflow.aws.bucket import create_iam_role_for_funnel_bucket_access
+from gen3workflow.aws.bucket import get_or_create_funnel_bucket_role
 from gen3workflow.config import config
+from gen3workflow.redaction import redact_secrets
 from gen3workflow.routes.utils import make_tes_server_request
 
 router = APIRouter(prefix="/ga4gh/tes/v1")
@@ -41,15 +42,17 @@ RESERVED_TAGS = {
     "_NODE_SELECTOR",
     "_TOLERATIONS",
 }
+
+
 TAGS_HIDDEN_FROM_USER = RESERVED_TAGS.copy()
 TAGS_HIDDEN_FROM_USER.remove("_AUTHZ")
 
 
-def get_authz_string_for_user(user_id: str) -> str:
+def get_authz_string_for_user(principal_id: str) -> str:
     """
     Get the authz_resource string for a user
     """
-    return f"/services/workflow/gen3-workflow/tasks/{user_id}/TASK_ID_PLACEHOLDER"
+    return f"/services/workflow/gen3-workflow/tasks/{principal_id}/TASK_ID_PLACEHOLDER"
 
 
 async def get_request_body(request: Request) -> dict:
@@ -77,8 +80,8 @@ async def service_info(request: Request, auth=Depends(Auth)) -> dict:
     """
     Get details about the GA4GH TES server
     """
-    user_id = await auth.get_user_id()
-    logger.info(f"User '{user_id}' getting TES service info")
+    principal_id = await auth.get_principal_id()
+    logger.info(f"User/client '{principal_id}' getting TES service info")
 
     url = f"{config['TES_SERVER_URL']}/service-info"
     res = await make_tes_server_request(request.app.async_client, "get", url)
@@ -135,7 +138,10 @@ async def create_task(request: Request, auth=Depends(Auth)) -> dict:
     await auth.authorize("create", ["/services/workflow/gen3-workflow/tasks"])
 
     body = await get_request_body(request)
-    logger.debug(f"Incoming task creation request body: {json.dumps(body)}")
+    if config["APP_DEBUG"]:
+        logger.debug(
+            f"Incoming task creation request body: {json.dumps(redact_secrets(body))}"
+        )
 
     # add the `_AUTHZ` tag to the task, so access can be checked by the other endpoints
     principal_id, username, is_client = await auth.get_principal()
@@ -190,9 +196,11 @@ async def create_task(request: Request, auth=Depends(Auth)) -> dict:
             logger.error(err_msg)
             raise HTTPException(HTTP_400_BAD_REQUEST, err_msg)
 
-    if config["EKS_CLUSTER_NAME"]:
-        body["tags"]["_FUNNEL_WORKER_ROLE_ARN"] = (
-            create_iam_role_for_funnel_bucket_access(principal_id)
+    if config["EKS_CLUSTER_NAME"] and not config["ENABLE_S3_FILES"]:
+        # Funnel only needs this SA when using Mountpoint S3 with "authenticationSource: pod".
+        # We assume that's not the case when S3 Files is enabled.
+        body["tags"]["_FUNNEL_WORKER_ROLE_ARN"] = get_or_create_funnel_bucket_role(
+            principal_id
         )
         body["tags"]["_WORKER_SA"] = aws_utils.get_worker_sa_name(principal_id)
 
@@ -213,7 +221,10 @@ async def create_task(request: Request, auth=Depends(Auth)) -> dict:
 
     body["tags"] = dict(sorted(body["tags"].items()))
 
-    logger.debug(f"Outgoing task creation request body: {json.dumps(body)}")
+    if config["APP_DEBUG"]:
+        logger.debug(
+            f"Outgoing task creation request body: {json.dumps(redact_secrets(body))}"
+        )
     url = f"{config['TES_SERVER_URL']}/tasks"
     res = await make_tes_server_request(
         request.app.async_client,
@@ -228,7 +239,7 @@ async def create_task(request: Request, auth=Depends(Auth)) -> dict:
     return res.json()
 
 
-def process_task_outputs(user_id, body: dict) -> dict:
+def process_task_outputs(principal_id, body: dict) -> dict:
     """
     Call `are_outputs_ready` and process the result: update the task's `state` if needed, and add
     any detailed logs to the `system_logs` returned to the user.
@@ -249,12 +260,12 @@ def process_task_outputs(user_id, body: dict) -> dict:
     )
     if task_len > timedelta(hours=config["SKIP_CHECK_TASK_OUTPUTS_HOURS"]):
         logger.debug(
-            f"Task completed more than {config['SKIP_CHECK_TASK_OUTPUTS_HOURS']} hours ago: assuming outputs are ready"
+            f"Task '{body.get('id')}' completed more than {config['SKIP_CHECK_TASK_OUTPUTS_HOURS']} hours ago: assuming outputs are ready"
         )
         return body
 
     ready, logs = aws_utils.are_outputs_ready(
-        user_id, body.get("id"), task_logs["outputs"]
+        principal_id, body.get("id"), task_logs["outputs"]
     )
     if not ready:
         if task_len > timedelta(hours=config["GIVE_UP_CHECK_TASK_OUTPUTS_HOURS"]):
@@ -382,8 +393,8 @@ async def list_tasks(
     Pages may contain fewer tasks than `page_size`. Use `next_page_token`, when present, to get
     the next page.
     """
-    user_id = await auth.get_user_id()
-    logger.info(f"User '{user_id}' listing TES tasks")
+    principal_id = await auth.get_principal_id()
+    logger.info(f"User/client '{principal_id}' listing TES tasks")
 
     supported_params = {
         "name_prefix",
@@ -414,11 +425,11 @@ async def list_tasks(
 
     if all is None:
         query_params.append(("tag_key", "_AUTHZ"))
-        if not user_id:
+        if not principal_id:
             err_msg = "Login required when parameter 'all' is not used"
             logger.error(err_msg)
             raise HTTPException(HTTP_401_UNAUTHORIZED, err_msg)
-        authz_resource = get_authz_string_for_user(user_id)
+        authz_resource = get_authz_string_for_user(principal_id)
         query_params.append(("tag_value", authz_resource))
 
     listed_tasks = await list_tes_server_tasks(request.app.async_client, query_params)
@@ -450,12 +461,12 @@ async def list_tasks(
     # filter out tasks the current user does not have access to
     # this should be redundant if all is None but is included in case server-side filtering fails
     listed_tasks["tasks"] = [
-        apply_view_to_task(requested_view, process_task_outputs(user_id, task))
+        apply_view_to_task(requested_view, process_task_outputs(principal_id, task))
         for task in listed_tasks.get("tasks", [])
         if user_access.get(task.get("tags", {}).get("_AUTHZ"))
     ]
 
-    return listed_tasks
+    return redact_secrets(listed_tasks)
 
 
 @router.get("/tasks/{task_id}", status_code=HTTP_200_OK)
@@ -464,8 +475,8 @@ async def get_task(request: Request, task_id: str, auth=Depends(Auth)) -> dict:
     """
     Get a GA4GH TES task
     """
-    user_id = await auth.get_user_id()
-    logger.info(f"User '{user_id}' getting TES task '{task_id}'")
+    principal_id = await auth.get_principal_id()
+    logger.info(f"User/client '{principal_id}' getting TES task '{task_id}'")
 
     supported_params = {"view"}
     query_params = {
@@ -485,12 +496,14 @@ async def get_task(request: Request, task_id: str, auth=Depends(Auth)) -> dict:
     authz_path = body.get("tags", {}).get("_AUTHZ")
     if not authz_path:
         err_msg = "No authz tag in task body"
-        logger.error(f"{err_msg}: {body}")
+        logger.error(f"{err_msg}: {redact_secrets(body)}")
         raise HTTPException(HTTP_403_FORBIDDEN, err_msg)
     body["tags"]["_AUTHZ"] = authz_path.replace("TASK_ID_PLACEHOLDER", task_id)
     await auth.authorize("read", [body["tags"]["_AUTHZ"]])
 
-    return apply_view_to_task(requested_view, process_task_outputs(user_id, body))
+    return redact_secrets(
+        apply_view_to_task(requested_view, process_task_outputs(principal_id, body))
+    )
 
 
 @router.post("/tasks/{task_id}:cancel", status_code=HTTP_200_OK)
@@ -501,8 +514,8 @@ async def cancel_task(request: Request, task_id: str, auth=Depends(Auth)) -> dic
     """
     Cancel a GA4GH TES task
     """
-    user_id = await auth.get_user_id()
-    logger.info(f"User '{user_id}' canceling TES task '{task_id}'")
+    principal_id = await auth.get_principal_id()
+    logger.info(f"User/client '{principal_id}' canceling TES task '{task_id}'")
 
     # check if this user has access to delete this task
     url = f"{config['TES_SERVER_URL']}/tasks/{task_id}?view=FULL"
@@ -511,7 +524,7 @@ async def cancel_task(request: Request, task_id: str, auth=Depends(Auth)) -> dic
     authz_path = body.get("tags", {}).get("_AUTHZ")
     if not authz_path:
         err_msg = "No authz tag in task body"
-        logger.error(f"{err_msg}: {body}")
+        logger.error(f"{err_msg}: {redact_secrets(body)}")
         raise HTTPException(HTTP_403_FORBIDDEN, err_msg)
     authz_path = authz_path.replace("TASK_ID_PLACEHOLDER", task_id)
     await auth.authorize("delete", [authz_path])
