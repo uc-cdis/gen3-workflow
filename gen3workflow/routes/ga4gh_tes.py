@@ -214,10 +214,11 @@ async def create_task(request: Request, auth=Depends(Auth)) -> dict:
                 "_TOLERATIONS"
             ] = "Key:nvidia.com/gpu,Operator:Equal,Value:present,Effect:NoSchedule"
         else:
-            body["tags"]["_NODE_SELECTOR"] = "role:workflow"
-            body["tags"][
-                "_TOLERATIONS"
-            ] = "Key:role,Operator:Equal,Value:workflow,Effect:NoSchedule"
+            # body["tags"]["_NODE_SELECTOR"] = "role:workflow"
+            # body["tags"][
+            #     "_TOLERATIONS"
+            # ] = "Key:role,Operator:Equal,Value:workflow,Effect:NoSchedule"
+            logger.info("Temp fix: no node selector and tolerations")  # TODO
 
     body["tags"] = dict(sorted(body["tags"].items()))
 
