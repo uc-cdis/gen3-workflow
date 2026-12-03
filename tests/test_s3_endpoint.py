@@ -1,4 +1,5 @@
 import tempfile
+from datetime import datetime, timezone
 from unittest.mock import AsyncMock, patch
 
 import boto3
@@ -225,7 +226,15 @@ def test_s3_endpoint_list_buckets(s3_client, access_token_patcher, max_buckets):
     else:
         res = s3_client.list_buckets()
     res.pop("ResponseMetadata", None)
-    assert res == {"Buckets": [{"Name": bucket_name}]}
+    # CreationDate is a placeholder (the Unix epoch) since the real bucket creation date is not tracked.
+    assert res == {
+        "Buckets": [
+            {
+                "Name": bucket_name,
+                "CreationDate": datetime(1970, 1, 1, tzinfo=timezone.utc),
+            }
+        ]
+    }
 
 
 @pytest.mark.asyncio

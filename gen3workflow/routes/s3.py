@@ -45,6 +45,9 @@ S3_RETRY_BACKOFF_FACTOR = 2
 _DECHUNK_YIELD_SIZE = 1024 * 1024  # 1 MB
 CRLF_LEN = 2
 
+# S3 "list buckets" requires a CreationDate, but we don't track the real one
+PLACEHOLDER_BUCKET_CREATION_DATE = "1970-01-01T00:00:00.000Z"
+
 
 def generate_xml_error(status_code: int, er_msg: str):
     """
@@ -385,6 +388,9 @@ def list_buckets_response(user_bucket: str) -> Response:
     Answer a "list buckets" request with the user's bucket only, since it is the only one they
     can access.
 
+    Note: the `CreationDate` in the response is a placeholder (the Unix epoch), not the bucket's
+    real creation date, which we don't track.
+
     Args:
         user_bucket (str): the name of the user's bucket
 
@@ -396,6 +402,8 @@ def list_buckets_response(user_bucket: str) -> Response:
     <Buckets>
         <Bucket>
             <Name>{user_bucket}</Name>
+            <CreationDate>{PLACEHOLDER_BUCKET_CREATION_DATE}</CreationDate>
+
         </Bucket>
     </Buckets>
 </ListAllMyBucketsResult>"""
