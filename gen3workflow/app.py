@@ -37,6 +37,7 @@ from gen3workflow.routes.system import status_router
 from gen3workflow.routes.ui import router as ui_router
 
 
+# Dummy msg
 def get_app(httpx_client=None) -> FastAPI:
     """
     Initialize the FastAPI app
