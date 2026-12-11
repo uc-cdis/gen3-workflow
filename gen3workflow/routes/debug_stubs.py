@@ -32,6 +32,8 @@ from gen3workflow.auth import Auth
 from gen3workflow.aws import aws_utils
 from gen3workflow.config import config
 from gen3workflow.routes.ga4gh_tes import router as ga4gh_tes_router
+from gen3workflow.routes.images import authorize_image_request
+from gen3workflow.routes.images import router as images_router
 from gen3workflow.routes.s3 import (
     S3_PATH_PREFIX,
     authorize_s3_request,
@@ -44,6 +46,7 @@ from gen3workflow.routes.storage import (
 from gen3workflow.routes.storage import router as storage_router
 
 stubbed_ga4gh_tes_router = APIRouter(prefix=ga4gh_tes_router.prefix)
+stubbed_images_router = APIRouter(prefix=images_router.prefix)
 stubbed_s3_root_router = APIRouter(include_in_schema=False)
 stubbed_s3_router = APIRouter(prefix=S3_PATH_PREFIX)
 stubbed_status_router = APIRouter()
@@ -226,6 +229,50 @@ async def stubbed_empty_user_bucket(auth=Depends(Auth)) -> None:
     """
     await authorize_own_storage_deletion(auth)
     _log_stubbed_request("DELETE /storage/user-bucket/objects")
+
+
+@stubbed_images_router.post("/credentials", status_code=HTTP_200_OK)
+@stubbed_images_router.post(
+    "/credentials/", status_code=HTTP_200_OK, include_in_schema=False
+)
+async def stubbed_get_image_credentials(auth=Depends(Auth)) -> dict:
+    """
+    Stubbed `POST /images/credentials`: returns credentials that don't work, for a repo
+    that is not created.
+    """
+    user_id = await authorize_image_request(auth, "create")
+    _log_stubbed_request("POST /images/credentials")
+    registry = "stubbed-registry.example.com"
+    return {
+        "repository_uri": f"{registry}/stubbed-staging/{user_id}",
+        "registry": registry,
+        "username": "AWS",
+        "password": "stubbed-password",  # pragma: allowlist secret
+        "expires_at": "2999-01-01T00:00:00+00:00",
+    }
+
+
+@stubbed_images_router.get("", status_code=HTTP_200_OK)
+@stubbed_images_router.get("/", status_code=HTTP_200_OK, include_in_schema=False)
+async def stubbed_list_images(auth=Depends(Auth)) -> dict:
+    """
+    Stubbed `GET /images`: the user never has any image.
+    """
+    await authorize_image_request(auth, "read")
+    _log_stubbed_request("GET /images")
+    return {"images": []}
+
+
+@stubbed_images_router.delete("/{tag}", status_code=HTTP_204_NO_CONTENT)
+@stubbed_images_router.delete(
+    "/{tag}/", status_code=HTTP_204_NO_CONTENT, include_in_schema=False
+)
+async def stubbed_delete_image(tag: str, auth=Depends(Auth)) -> None:
+    """
+    Stubbed `DELETE /images/{tag}`: reports the image as deleted.
+    """
+    await authorize_image_request(auth, "delete")
+    _log_stubbed_request(f"DELETE /images/{tag}")
 
 
 @stubbed_status_router.get("/_status")

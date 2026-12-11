@@ -8,12 +8,14 @@ from fastapi.routing import APIRoute
 
 from gen3workflow.routes.debug_stubs import (
     stubbed_ga4gh_tes_router,
+    stubbed_images_router,
     stubbed_s3_root_router,
     stubbed_s3_router,
     stubbed_status_router,
     stubbed_storage_router,
 )
 from gen3workflow.routes.ga4gh_tes import router as ga4gh_tes_router
+from gen3workflow.routes.images import router as images_router
 from gen3workflow.routes.s3 import s3_root_router, s3_router
 from gen3workflow.routes.storage import router as storage_router
 from gen3workflow.routes.system import status_router
@@ -45,6 +47,7 @@ def get_route_signatures(router: APIRouter) -> set:
         pytest.param(s3_root_router, stubbed_s3_root_router, id="s3-root"),
         pytest.param(status_router, stubbed_status_router, id="status"),
         pytest.param(storage_router, stubbed_storage_router, id="storage"),
+        pytest.param(images_router, stubbed_images_router, id="images"),
     ],
 )
 def test_stubbed_router_exposes_the_same_routes_as_the_real_one(

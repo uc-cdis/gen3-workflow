@@ -19,17 +19,20 @@ from opentelemetry.instrumentation.httpx import HTTPXClientInstrumentor
 from starlette.responses import Response
 
 from gen3workflow import logger
+from gen3workflow.aws.ecr import is_image_upload_configured
 from gen3workflow.config import config, get_dpop_allowed_issuers
 from gen3workflow.metrics import Metrics
 from gen3workflow.middleware.dpop import dpop_middleware
 from gen3workflow.routes.debug_stubs import (
     stubbed_ga4gh_tes_router,
+    stubbed_images_router,
     stubbed_s3_root_router,
     stubbed_s3_router,
     stubbed_status_router,
     stubbed_storage_router,
 )
 from gen3workflow.routes.ga4gh_tes import router as ga4gh_tes_router
+from gen3workflow.routes.images import router as images_router
 from gen3workflow.routes.s3 import s3_root_router, s3_router
 from gen3workflow.routes.storage import router as storage_router
 from gen3workflow.routes.system import router as system_router
@@ -82,7 +85,7 @@ def get_app(httpx_client=None) -> FastAPI:
     if config["DEBUG_STUB_EXTERNAL_SERVICES"]:
         logger.warning(
             "*** RUNNING IN MOCKED DEBUG MODE: 'DEBUG_STUB_EXTERNAL_SERVICES' IS ENABLED. "
-            "THE GA4GH TES, S3 AND STORAGE ENDPOINTS RETURN STUBBED RESPONSES AND NEVER CONTACT THE TES "
+            "THE GA4GH TES, S3, STORAGE AND IMAGES ENDPOINTS RETURN STUBBED RESPONSES AND NEVER CONTACT THE TES "
             "SERVER, AWS OR S3. NO TASK RUNS AND NO OBJECT IS STORED. THIS MUST NOT BE ENABLED "
             "IN PRODUCTION! ***"
         )
@@ -93,12 +96,14 @@ def get_app(httpx_client=None) -> FastAPI:
             s3_root_mount_router,
             app_status_router,
             app_storage_router,
+            app_images_router,
         ) = (
             stubbed_ga4gh_tes_router,
             stubbed_s3_router,
             stubbed_s3_root_router,
             stubbed_status_router,
             stubbed_storage_router,
+            stubbed_images_router,
         )
     else:
         (
@@ -107,12 +112,14 @@ def get_app(httpx_client=None) -> FastAPI:
             s3_root_mount_router,
             app_status_router,
             app_storage_router,
+            app_images_router,
         ) = (
             ga4gh_tes_router,
             s3_router,
             s3_root_router,
             status_router,
             storage_router,
+            images_router,
         )
 
     debug = config["APP_DEBUG"]
@@ -152,6 +159,11 @@ def get_app(httpx_client=None) -> FastAPI:
     app.include_router(app_status_router, tags=["System"])
     app.include_router(system_router, tags=["System"])
     app.include_router(ui_router, tags=["UI"])
+
+    if is_image_upload_configured():
+        app.include_router(app_images_router, tags=["Images"])
+    else:
+        logger.warning("Image upload is not configured")
 
     if config["DPOP_REQUIRED"]:
         logger.info(

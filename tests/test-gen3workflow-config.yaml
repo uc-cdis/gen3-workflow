@@ -10,9 +10,15 @@ ENABLE_PROMETHEUS_METRICS: true
 TES_SERVER_URL: http://external-tes-server/tes
 TASK_IMAGE_WHITELIST:
   - public.ecr.aws/random/approved/public:*
-  - 9876543210.dkr.ecr.us-east-1.amazonaws.com/approved/{username}:abc
-  - "*.dkr.ecr.us-east-1.amazonaws.com/approved/{username}:test"
+  - 9876543210.dkr.ecr.us-east-1.amazonaws.com/approved/{userid}:abc
+  - "*.dkr.ecr.us-east-1.amazonaws.com/approved/{userid}:test"
   - quay.io/nextflow/bash
+  - 111111111111.dkr.ecr.us-east-1.amazonaws.com/gen3-wf-images-approved/{userid}:*
+
+# the staging roles and the approved role are in different accounts
+IMAGE_UPLOAD_MANAGER_ROLE_ARN: arn:aws:iam::111111111111:role/test-manager
+IMAGE_UPLOAD_UPLOADER_ROLE_ARN: arn:aws:iam::111111111111:role/test-uploader
+IMAGE_UPLOAD_APPROVED_READER_ROLE_ARN: arn:aws:iam::222222222222:role/test-reader
 
 VALID_AUTHZ_AUDIENCE:
   - "gen3"

@@ -88,13 +88,13 @@ async def service_info(request: Request, auth=Depends(Auth)) -> dict:
     return res.json()
 
 
-def get_non_allowed_images(images: set, username: str) -> set:
+def get_non_allowed_images(images: set, user_id: str) -> set:
     """
     Returns a set of images that do not match any whitelisted patterns.
 
     Parameters:
     - images (set): Set of images to check.
-    - username (str): Username to substitute in the whitelisted patterns.
+    - user_id (str): User ID to substitute in the whitelisted patterns.
 
     Returns:
     - set: Set of images not allowed based on whitelisted patterns.
@@ -102,12 +102,11 @@ def get_non_allowed_images(images: set, username: str) -> set:
 
     def _image_to_regex(image: str) -> str:
         r"""
-        Update a whitelisted image to a regex: replace {username} with the actual username,
+        Update a whitelisted image to a regex: replace {userid} with the actual user ID,
         replace `*` with `.*` to match any sequence of characters, and replace `:.*` with
         `(:.+|\Z)` so that "myimage" is accepted if "myimage:*" is in the whitelist.
         """
-        # TODO: I think the ECR repos have escaped usernames
-        image = image.replace("{username}", username)
+        image = image.replace("{userid}", user_id)
         image = image.replace("*", ".*")
         image = image.replace(":.*", "(:.+|\\Z)")
         return image
@@ -144,7 +143,7 @@ async def create_task(request: Request, auth=Depends(Auth)) -> dict:
         )
 
     # add the `_AUTHZ` tag to the task, so access can be checked by the other endpoints
-    principal_id, username, is_client = await auth.get_principal()
+    principal_id, _, is_client = await auth.get_principal()
     logger.info(
         f"{'Client' if is_client else 'User'} '{principal_id}' creating TES task"
     )
@@ -156,7 +155,7 @@ async def create_task(request: Request, auth=Depends(Auth)) -> dict:
         if "image" in executor
     }
 
-    invalid_images = get_non_allowed_images(images_from_request, username)
+    invalid_images = get_non_allowed_images(images_from_request, principal_id)
     if invalid_images:
         err_msg = f"The specified images are not allowed: {list(invalid_images)}"
         logger.error(f"{err_msg}. Allowed images: {config['TASK_IMAGE_WHITELIST']}")

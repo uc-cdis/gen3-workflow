@@ -5,7 +5,10 @@ from urllib.parse import parse_qsl
 import pytest
 
 from gen3workflow.config import config
-from gen3workflow.routes.ga4gh_tes import get_authz_string_for_user
+from gen3workflow.routes.ga4gh_tes import (
+    get_authz_string_for_user,
+    get_non_allowed_images,
+)
 from tests.conftest import (
     TEST_CLIENT_ID,
     TEST_USER_ID,
@@ -17,6 +20,11 @@ from tests.conftest import (
     mock_tes_server_with_max_page_size,
     remove_bucket_policy_and_put_object,
 )
+
+WHITELISTED_REPO_PREFIX = (
+    "111111111111.dkr.ecr.us-east-1.amazonaws.com/gen3-wf-images-approved"
+)
+
 
 client_parameters = [
     pytest.param({"authorized": True, "tes_resp_code": 200}, id="success"),
@@ -517,7 +525,7 @@ async def test_create_task_with_invalid_body(client, access_token_patcher):
             {
                 "executors": [
                     {
-                        "image": f"9876543210.dkr.ecr.us-east-1.amazonaws.com/approved/test-username-{TEST_USER_ID}:abc",  # whitelisted with username and image name
+                        "image": f"9876543210.dkr.ecr.us-east-1.amazonaws.com/approved/{TEST_USER_ID}:abc",  # whitelisted with user ID and image name
                     },
                 ]
             },
@@ -528,26 +536,26 @@ async def test_create_task_with_invalid_body(client, access_token_patcher):
             {
                 "executors": [
                     {
-                        "image": f"9876543210.dkr.ecr.us-east-1.amazonaws.com/approved/test-username-{TEST_USER_ID}:xyz",  # not whitelisted with username and image name
+                        "image": f"9876543210.dkr.ecr.us-east-1.amazonaws.com/approved/{TEST_USER_ID}:xyz",  # not whitelisted with user ID and image name
                     },
                 ]
             },
             403,
-            f"The specified images are not allowed: ['9876543210.dkr.ecr.us-east-1.amazonaws.com/approved/test-username-{TEST_USER_ID}:xyz']",
+            f"The specified images are not allowed: ['9876543210.dkr.ecr.us-east-1.amazonaws.com/approved/{TEST_USER_ID}:xyz']",
         ),
         (
             {
                 "executors": [
                     {
-                        "image": f"9876543210.dkr.ecr.us-east-1.amazonaws.com/approved/test-username-{TEST_USER_ID}:xyz",  # not whitelisted with image name
+                        "image": f"9876543210.dkr.ecr.us-east-1.amazonaws.com/approved/{TEST_USER_ID}:xyz",  # not whitelisted with image name
                     },
                     {
-                        "image": f"*.dkr.ecr.us-east-1.amazonaws.com/approved/test-username-{TEST_USER_ID}:test",  # whitelisted with image name and wildcard
+                        "image": f"*.dkr.ecr.us-east-1.amazonaws.com/approved/{TEST_USER_ID}:test",  # whitelisted with image name and wildcard
                     },
                 ]
             },
             403,
-            f"The specified images are not allowed: ['9876543210.dkr.ecr.us-east-1.amazonaws.com/approved/test-username-{TEST_USER_ID}:xyz']",
+            f"The specified images are not allowed: ['9876543210.dkr.ecr.us-east-1.amazonaws.com/approved/{TEST_USER_ID}:xyz']",
         ),
     ],
 )
@@ -1217,3 +1225,20 @@ async def test_get_and_list_check_if_outputs_ready(
             == f"Output '{output['url']}' is not present in the bucket: not ready"
         )
         assert logs[-1].endswith("waiting for outputs to be available...")
+
+
+@pytest.mark.parametrize(
+    "image,allowed",
+    [
+        (f"{WHITELISTED_REPO_PREFIX}/gen3-wf-images-approved/{TEST_USER_ID}:x", True),
+        (f"{WHITELISTED_REPO_PREFIX}/gen3-wf-images-approved/{TEST_USER_ID}2:x", False),
+        (f"{WHITELISTED_REPO_PREFIX}/gen3-wf-images-approved/2:x", False),
+        (f"{WHITELISTED_REPO_PREFIX}/gen3-wf-images-staging/{TEST_USER_ID}:x", False),
+    ],
+)
+def test_whitelist_user_id_placeholder(image, allowed):
+    """
+    `{userid}` in the whitelist is replaced with the ID of the task's user.
+    """
+    non_allowed = get_non_allowed_images({image}, TEST_USER_ID)
+    assert (not non_allowed) == allowed

@@ -72,6 +72,13 @@ class Gen3WorkflowConfig(Config):
                 "KMS_ENCRYPTION_ENABLED": {"type": "boolean"},
                 "ENABLE_S3_FILES": {"type": "boolean"},
                 "TASK_IMAGE_WHITELIST": {"type": "array", "items": {"type": "string"}},
+                "IMAGE_UPLOAD_MANAGER_ROLE_ARN": {"type": "string"},
+                "IMAGE_UPLOAD_UPLOADER_ROLE_ARN": {"type": "string"},
+                "IMAGE_UPLOAD_STAGING_REGION": {"type": "string"},
+                "IMAGE_UPLOAD_STAGING_PREFIX": {"type": "string"},
+                "IMAGE_UPLOAD_APPROVED_READER_ROLE_ARN": {"type": "string"},
+                "IMAGE_UPLOAD_APPROVED_REGION": {"type": "string"},
+                "IMAGE_UPLOAD_APPROVED_PREFIX": {"type": "string"},
                 "TES_SERVER_URL": {"type": "string"},
                 "ENABLE_PROMETHEUS_METRICS": {"type": "boolean"},
                 "PROMETHEUS_MULTIPROC_DIR": {"type": "string"},
@@ -100,6 +107,25 @@ class Gen3WorkflowConfig(Config):
         assert bool(self["S3_ENDPOINTS_AWS_ACCESS_KEY_ID"]) == bool(
             self["S3_ENDPOINTS_AWS_SECRET_ACCESS_KEY"]
         ), "Both 'S3_ENDPOINTS_AWS_ACCESS_KEY_ID' and 'S3_ENDPOINTS_AWS_SECRET_ACCESS_KEY' must be configured, or both must be left empty"
+
+        image_upload_roles = [
+            self["IMAGE_UPLOAD_MANAGER_ROLE_ARN"],
+            self["IMAGE_UPLOAD_UPLOADER_ROLE_ARN"],
+            self["IMAGE_UPLOAD_APPROVED_READER_ROLE_ARN"],
+        ]
+        assert not any(image_upload_roles) or all(
+            image_upload_roles
+        ), "'IMAGE_UPLOAD_MANAGER_ROLE_ARN', 'IMAGE_UPLOAD_UPLOADER_ROLE_ARN' and 'IMAGE_UPLOAD_APPROVED_READER_ROLE_ARN' must all be configured, or all be left empty"
+        if self["IMAGE_UPLOAD_UPLOADER_ROLE_ARN"]:
+            assert (
+                self["IMAGE_UPLOAD_STAGING_REGION"]
+                and self["IMAGE_UPLOAD_STAGING_PREFIX"]
+            ), f"Invalid 'IMAGE_UPLOAD_STAGING_REGION' and/or 'IMAGE_UPLOAD_STAGING_PREFIX'"
+        if self["IMAGE_UPLOAD_APPROVED_READER_ROLE_ARN"]:
+            assert (
+                self["IMAGE_UPLOAD_APPROVED_REGION"]
+                and self["IMAGE_UPLOAD_APPROVED_PREFIX"]
+            ), f"Invalid 'IMAGE_UPLOAD_APPROVED_REGION' and/or 'IMAGE_UPLOAD_APPROVED_PREFIX'"
 
         if self["ENABLE_S3_FILES"]:
             assert (

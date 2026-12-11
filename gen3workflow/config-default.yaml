@@ -139,11 +139,36 @@ ENABLE_S3_FILES: false
 TES_SERVER_URL: http://funnel:8000
 
 # List of whitelisted images to be allowed by the Gen3Workflow Service to forward to TES server.
-# Image names can contain wildcards with `*` and username as a placeholder within curly braces e.g. {username}
+# Image names can contain wildcards with `*`, and the user ID as a placeholder within curly
+# braces e.g. {userid}. The ECR repos managed by the `/images` endpoints are named after the
+# user ID (see `IMAGE_UPLOAD_*` below).
 TASK_IMAGE_WHITELIST: []
   # - public.ecr.aws/random/approved/public:*
-  # - 9876543210.dkr.ecr.us-east-1.amazonaws.com/approved/{username}:abc
+  # - 9876543210.dkr.ecr.us-east-1.amazonaws.com/approved/{userid}:abc
   # - quay.io/nextflow/bash:*
+
+################
+# IMAGE UPLOAD #
+################
+
+# Users push their own container images to a "staging" ECR repo named
+# `<IMAGE_UPLOAD_STAGING_PREFIX>/<user ID>`. Once scanned and approved (outside of this service),
+# the images are available in the "approved" repo `<IMAGE_UPLOAD_APPROVED_PREFIX>/<user ID>`.
+# The staging and approved repos are in AWS accounts that are different from the account
+# Gen3Workflow runs in: Gen3Workflow assumes the roles below to manage them.
+# The `/images` endpoints are disabled unless all 3 role ARNs are configured.
+
+# Role used by the service to create and manage the user repos (staging account)
+IMAGE_UPLOAD_MANAGER_ROLE_ARN: ""
+# Role assumed per user, with a session policy scoped to their own repo, to get the ECR token
+# returned to the user (staging account)
+IMAGE_UPLOAD_UPLOADER_ROLE_ARN: ""
+IMAGE_UPLOAD_STAGING_REGION: us-east-1
+IMAGE_UPLOAD_STAGING_PREFIX: gen3-wf-images-staging
+# Read-only role used by the service to list approved images (approved account)
+IMAGE_UPLOAD_APPROVED_READER_ROLE_ARN: ""
+IMAGE_UPLOAD_APPROVED_REGION: us-east-1
+IMAGE_UPLOAD_APPROVED_PREFIX: gen3-wf-images-approved
 
 #############
 #  METRICS  #
