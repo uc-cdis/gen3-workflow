@@ -163,7 +163,7 @@ def get_app(httpx_client=None) -> FastAPI:
     if is_image_upload_configured():
         app.include_router(app_images_router, tags=["Images"])
     else:
-        logger.warning("Image upload is not configured")
+        logger.info("Image upload is not configured")
 
     if config["DPOP_REQUIRED"]:
         logger.info(
