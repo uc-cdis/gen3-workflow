@@ -214,6 +214,7 @@ async def test_list_images(
         else:
             assert image.get("repository_uri", "").endswith(f"/{APPROVED_REPO}")
             assert image.get("tag") == "appr-tag"
+        assert image.get("image") == f"{image["repository_uri"]}:{image["tag"]}"
         assert image.get("digest", "").startswith("sha256:")
         assert image.get("pushed_at")
         assert image.get("size_bytes")

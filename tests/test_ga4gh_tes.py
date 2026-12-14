@@ -21,9 +21,7 @@ from tests.conftest import (
     remove_bucket_policy_and_put_object,
 )
 
-WHITELISTED_REPO_PREFIX = (
-    "111111111111.dkr.ecr.us-east-1.amazonaws.com/gen3-wf-images-approved"
-)
+WHITELISTED_REPO_PREFIX = "111111111111.dkr.ecr.us-east-1.amazonaws.com"
 
 
 client_parameters = [
