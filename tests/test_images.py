@@ -118,7 +118,7 @@ async def test_get_credentials(client, access_token_patcher, mock_aws_services):
     """
     # this mock allows us to check the function calls later with `assert_called`
     # and `assert_not_called`
-    ecr._create_repository = MagicMock(side_effect=ecr._create_repository)
+    ecr.create_repository = MagicMock(side_effect=ecr.create_repository)
 
     res = await client.post("/images/credentials", headers=HEADERS)
     assert res.status_code == 200, res.text
@@ -128,7 +128,7 @@ async def test_get_credentials(client, access_token_patcher, mock_aws_services):
     assert body["username"] == "AWS"
     assert body["password"]
     assert body["expires_at"]
-    ecr._create_repository.assert_called()
+    ecr.create_repository.assert_called()
 
     ecr_client = get_ecr_client(config["IMAGE_UPLOAD_MANAGER_ROLE_ARN"])
     repo = ecr_client.describe_repositories(repositoryNames=[STAGING_REPO])[
@@ -144,11 +144,11 @@ async def test_get_credentials(client, access_token_patcher, mock_aws_services):
     assert tags.get("principal_id") == TEST_USER_ID
 
     # a second call should reuse the existing repo
-    ecr._create_repository.reset_mock()
+    ecr.create_repository.reset_mock()
     res = await client.post("/images/credentials/", headers=HEADERS)
     assert res.status_code == 200, res.text
     assert res.json()["repository_uri"] == body["repository_uri"]
-    ecr._create_repository.assert_not_called()
+    ecr.create_repository.assert_not_called()
 
 
 @pytest.mark.asyncio

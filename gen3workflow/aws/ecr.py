@@ -168,7 +168,7 @@ def get_reader_client(user_id: str):
     )
 
 
-def _create_repository(ecr_client, repo_name, user_id):
+def create_repository(ecr_client, repo_name, user_id):
     """
     Wrapper around `ecr_client.create_repository` that facilitates unit testing.
     """
@@ -202,7 +202,7 @@ def get_or_create_repo(ecr_client, repo_name: str, user_id: str) -> dict:
     if not repo:
         logger.info(f"Creating ECR repository '{repo_name}'")
         try:
-            repo = _create_repository(ecr_client, repo_name, user_id)
+            repo = create_repository(ecr_client, repo_name, user_id)
         except ClientError as e:
             if e.response["Error"]["Code"] != "RepositoryAlreadyExistsException":
                 raise
