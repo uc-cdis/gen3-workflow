@@ -10,11 +10,15 @@ The server is built with [FastAPI](https://fastapi.tiangolo.com/) and packaged w
 
 The documentation can be browsed in the [docs](docs) folder, and key documents are linked below.
 
-* [Detailed API Documentation](http://petstore.swagger.io/?url=https://raw.githubusercontent.com/uc-cdis/gen3-workflow/master/docs/openapi.yaml)
-* [Local installation](docs/local_installation.md)
-* [Deployment to a Gen3 instance](docs/gen3-deployment.md)
-* [Architecture](docs/architecture.md)
-* [Helm chart architecture](docs/helm_chart_architecture.md)
-* [Authorization](docs/authorization.md)
-* [Secrets in TES tasks](docs/secrets.md)
-* [S3 interaction](docs/s3.md)
+* For Gen3 Commons users
+  * [Detailed API Documentation](http://petstore.swagger.io/?url=https://raw.githubusercontent.com/uc-cdis/gen3-workflow/master/docs/openapi.yaml)
+  * [Authorization](docs/authorization.md)
+  * [Using your own container images](docs/using_container_images.md)
+* For Gen3 Commons administrators
+  * [Deployment to a Gen3 instance](docs/gen3-deployment.md)
+  * [Helm chart architecture](docs/helm_chart_architecture.md)
+* For Gen3 developers and contributors
+  * [Local installation](docs/local_installation.md)
+  * [Architecture](docs/architecture.md)
+  * [Secrets in TES tasks](docs/secrets.md)
+  * [S3 interaction](docs/s3.md)

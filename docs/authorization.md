@@ -6,6 +6,7 @@ Contents:
 - [Authorization resources overview](#authorization-resources-overview)
 - [Storage](#storage)
 - [GA4GH TES](#ga4gh-tes)
+- [Container images](#container-images)
 - [Client tokens](#client-tokens)
 - [Authorization configuration example](#authorization-configuration-example)
 
@@ -39,6 +40,10 @@ graph TD;
 - To upload input files, download output files, and in general manage the files in their S3 bucket, users need `create`, `read` or `delete` access to resource `/services/workflow/gen3-workflow/storage/<user ID>` on service `gen3-workflow`.
 - The Funnel worker pods do not go through the S3 endpoint: they access the user's bucket directly, with a per-user IAM role scoped to that bucket and assumed through IRSA (see `WORKER_PODS_NAMESPACE`).
 - To empty or delete their own S3 bucket (`/storage/user-bucket` endpoints), users need `delete` access to the resource `/services/workflow/gen3-workflow/storage/<user ID>` on the `gen3-workflow` service.
+
+## Container images
+
+The `/images` endpoints require access to resource `/users/<user ID>/container-images` on service `gen3-workflow`: `create` for `POST /images/credentials`, `read` for `GET /images`, and `delete` for `DELETE /images/{tag}`. Unlike tasks and storage, this access is not granted automatically: it must be granted explicitly (for example in the `user.yaml` file, or through Requestor). Client tokens are not currently supported.
 
 ## Client tokens
 

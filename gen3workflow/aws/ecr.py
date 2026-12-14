@@ -279,6 +279,7 @@ def list_images(ecr_client, repo_name: str, kind: str) -> list:
     return [
         {
             "repository": kind,
+            "image": f"{repo.get('repositoryUri')}:{tag}",
             "repository_uri": repo.get("repositoryUri"),
             "tag": tag,
             "digest": detail.get("imageDigest"),
