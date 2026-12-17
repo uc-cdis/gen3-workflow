@@ -135,18 +135,6 @@ The `/images` endpoints are disabled unless all 3 role ARNs are configured.
 
 ### Sample IAM roles setup
 
-Trust policy of all 3 roles (only Gen3Workflow can assume them):
-```json
-{
-  "Version": "2012-10-17",
-  "Statement": [{
-    "Effect": "Allow",
-    "Principal": {"AWS": "<GEN3_WORKFLOW_ROLE_ARN>"},
-    "Action": "sts:AssumeRole"
-  }]
-}
-```
-
 Policy to attach to the Gen3Workflow role, so it can assume the 3 roles:
 ```json
 {
@@ -159,6 +147,18 @@ Policy to attach to the Gen3Workflow role, so it can assume the 3 roles:
       "<IMAGE_UPLOAD_UPLOADER_ROLE_ARN>",
       "<IMAGE_UPLOAD_APPROVED_READER_ROLE_ARN>"
     ]
+  }]
+}
+```
+
+Trust policy of all 3 roles (only Gen3Workflow can assume them):
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [{
+    "Effect": "Allow",
+    "Principal": {"AWS": "<GEN3_WORKFLOW_ROLE_ARN>"},
+    "Action": "sts:AssumeRole"
   }]
 }
 ```

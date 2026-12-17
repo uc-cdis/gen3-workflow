@@ -1,5 +1,3 @@
-TODO try it in dev
-
 # Using your own container images
 
 Workflow tasks can only run images that have been approved. This guide explains how to push your own image, check its status, and use it once it is approved.
@@ -42,7 +40,7 @@ curl -s -X POST "${GEN3_URL}/workflows/images/credentials" \
 
 export REGISTRY=$(jq -r .registry push_credentials.json)
 export REPO=$(jq -r .repository_uri push_credentials.json)
-jq -r .expires_at push_credentials.json   # when these credentials expire
+echo "These credentials expire on $(jq -r .expires_at push_credentials.json)"
 ```
 
 This creates your staging repository the first time you call it. You can call it again at any time to get new credentials.
@@ -77,7 +75,7 @@ Check the status of your images:
 
 ```bash
 curl -s "${GEN3_URL}/workflows/images" -H "Authorization: Bearer ${ACCESS_TOKEN}" | \
-  jq -r '.images[] | [.repository, .tag, .scan_status, .repository_uri] | @tsv'
+  jq -r '.images[] | [.repository, .tag, .scan_status, .image] | @tsv'
 ```
 
 Each image is listed as `staging` (pushed, not usable yet) or `approved` (usable in workflows), along with its scan status. TODO update this if the scan status cannot be returned to users
@@ -96,7 +94,7 @@ curl -s -X DELETE "${GEN3_URL}/workflows/images/<tag>" \
 ```
 
 > [!NOTE]
-Approved images current cannot be deleted through this endpoint.
+Approved images currently cannot be deleted through this endpoint.
 
 > [!NOTE]
 For security reasons, both staging and approved images are deleted automatically after a while, so keep your own copy.

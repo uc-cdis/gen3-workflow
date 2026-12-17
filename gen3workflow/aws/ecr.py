@@ -180,6 +180,10 @@ def create_repository(ecr_client, repo_name, user_id):
 def get_or_create_repo(ecr_client, repo_name: str, user_id: str) -> dict:
     """
     Get the repo, and create it if it does not exist.
+    TODO add lifecycle policy
+    TODO only the staging repo is created by gen3-workflow. gen3-workflow could
+    add a lifecycle policy to (or even create) the approved repo (then the
+    approved account role would not be read-only anymore).
 
     Args:
         ecr_client: ECR client for the staging account
