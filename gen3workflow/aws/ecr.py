@@ -28,9 +28,6 @@ from gen3workflow.config import config
 # expires, so a short session is enough. 900 is the minimum allowed by AWS STS.
 SESSION_DURATION_SECONDS = 900
 
-# ECR repo names can have up to 256 characters
-MAX_REPO_NAME_LENGTH = 256
-
 # Follows the ECR rules for the parts of a repo name (lowercase alphanumeric
 # characters separated by single ".", "_" or "-"), and does not allow "/" so that a
 # user ID can never add path segments to the repo name or to the ARN in the session
@@ -70,7 +67,9 @@ def get_repo_name(prefix: str, user_id: str) -> str:
     repo_name = f"{prefix}/{user_id}"
     if (
         not VALID_USER_ID_REGEX.fullmatch(user_id)
-        or len(repo_name) > MAX_REPO_NAME_LENGTH  # TODO fix
+        # ECR repo names can have up to 256 characters - this case should never
+        # happen since the length of the prefix is enforced in the config validation
+        or len(repo_name) > 256
     ):
         err_msg = f"User ID '{user_id}' can't be used to create an image repository"
         logger.error(err_msg)

@@ -127,6 +127,14 @@ class Gen3WorkflowConfig(Config):
                 and self["IMAGE_UPLOAD_APPROVED_PREFIX"]
             ), f"Invalid 'IMAGE_UPLOAD_APPROVED_REGION' and/or 'IMAGE_UPLOAD_APPROVED_PREFIX'"
 
+        # Leave room for the user ID in ECR repo names, which have up to 256 characters.
+        # We assume the user ID is <= 6 characters since in Gen3 Fence the sub is an
+        # auto-incremented integer.
+        for key in ["IMAGE_UPLOAD_STAGING_PREFIX", "IMAGE_UPLOAD_APPROVED_PREFIX"]:
+            assert (
+                len(self[key]) <= 250
+            ), f"'{key}' must not be longer than 250 characters"
+
         if self["ENABLE_S3_FILES"]:
             assert (
                 len(self["EKS_SECURITY_GROUP_NAMES"]) > 0
