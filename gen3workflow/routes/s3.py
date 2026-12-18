@@ -474,10 +474,16 @@ async def s3_endpoint(path: str, request: Request):
     # - path = my-bucket/pre/fix/file.txt
     #   request_path = /pre/fix/file.txt
     #   api_endpoint = pre/fix/file.txt
+    # - path = my-bucket/pre/fix/file with space.txt
+    #   request_path = /pre/fix/file%20with%20space.txt
+    #   api_endpoint = pre/fix/file%20with%20space.txt
     if path_style:
         request_path = "/" + path.lstrip("/")
     else:
-        request_path = path.split(user_bucket)[1] or "/"
+        # `authorize_s3_request` checked that the path starts with the user's bucket
+        request_path = path[len(user_bucket) :] or "/"
+    # Fix special characters in path
+    request_path = urllib.parse.quote(request_path, safe="/")
     api_endpoint = "/".join(request_path.split("/")[1:])
 
     region = config["USER_BUCKETS_REGION"]
@@ -608,11 +614,12 @@ async def s3_endpoint(path: str, request: Request):
         f"{key.lower()}:{out_headers[key]}\n" for key in sorted_headers
     )
     signed_headers = ";".join([k.lower() for k in sorted_headers])
-    # the query params in the canonical request have to be sorted:
-    query_params_names = sorted(list(query_params.keys()))
+    # the query params in the canonical request have to be URI-encoded the same way as the path
     canonical_query_params = "&".join(
-        f"{urllib.parse.quote_plus(key)}={urllib.parse.quote_plus(query_params[key])}"
-        for key in query_params_names
+        sorted(
+            f"{urllib.parse.quote(key, safe='')}={urllib.parse.quote(value, safe='')}"
+            for key, value in query_params.items()
+        )
     )
     canonical_request = (
         f"{request.method}\n"
@@ -647,6 +654,9 @@ async def s3_endpoint(path: str, request: Request):
         s3_api_url = f"{config['S3_UPSTREAM_ENDPOINT'].rstrip('/')}/{api_endpoint}"
     else:
         s3_api_url = f"https://{user_bucket}.s3.{region}.amazonaws.com/{api_endpoint}"
+    if canonical_query_params:
+        # not using httpx's `params`, which would encode the query params differently
+        s3_api_url += f"?{canonical_query_params}"
 
     # forward the call to the S3 server with the new Authorization header.
     # body-less requests (GET/HEAD/DELETE) can be retried;
@@ -664,7 +674,6 @@ async def s3_endpoint(path: str, request: Request):
                     method=request.method,
                     url=s3_api_url,
                     headers=out_headers,
-                    params=query_params,
                     content=request_content,
                 ),
                 stream=True,
