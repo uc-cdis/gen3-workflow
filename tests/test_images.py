@@ -86,7 +86,7 @@ def test_get_repo_name_length_limit():
     A repo name can have up to 256 characters.
     """
     prefix = "gen3-wf-images-staging"
-    max_user_id_length = ecr.MAX_REPO_NAME_LENGTH - len(prefix) - 1
+    max_user_id_length = 256 - len(prefix) - 1
     assert len(ecr.get_repo_name(prefix, "a" * max_user_id_length)) == 256
     with pytest.raises(HTTPException) as e:
         ecr.get_repo_name(prefix, "a" * (max_user_id_length + 1))
