@@ -72,7 +72,7 @@ def s3_addressing_style(request):
     AWS S3, which uses virtual-hosted style addressing) and with a configured S3_UPSTREAM_ENDPOINT
     (which typically uses path-style addressing).
     """
-    if request.param == "path-style":
+    if request.param == "path style":
         prev_val = config["S3_UPSTREAM_ENDPOINT"]
         config["S3_UPSTREAM_ENDPOINT"] = "http://minio:9000"
         yield

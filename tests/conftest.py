@@ -342,7 +342,8 @@ def mock_aws_s3_request_function(url: str):
         upload_id = "test-upload-id"
         # "InitiateMultipartUploadResult" with "UploadId"
         resp_xml = f"""<?xml version="1.0" encoding="UTF-8"?>\n<InitiateMultipartUploadResult xmlns="http://s3.amazonaws.com/doc/2006-03-01/"><Bucket>gen3wf-{config['HOSTNAME']}-{TEST_USER_ID}</Bucket><Key>test_s3_chunk_upload.txt</Key><UploadId>{upload_id}</UploadId></InitiateMultipartUploadResult>"""
-        if f"?uploadId={upload_id}&partNumber=" in url:
+        query_params = dict(parse_qsl(urlparse(url).query))
+        if query_params.get("uploadId") == upload_id and "partNumber" in query_params:
             headers["etag"] = "test-etag"
 
     content_bytes = resp_xml.encode("utf-8")
