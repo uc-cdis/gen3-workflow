@@ -208,6 +208,11 @@ def addressing_style(request, s3_requests):
 
 @pytest.fixture
 def s3_client(app_url, addressing_style, access_token_patcher, monkeypatch):
+    """
+    A real boto3 S3 client pointed at the app's `/s3` endpoint, authenticated with the test
+    user's token as the access key ID. Retries are disabled so that a signature mismatch fails
+    the test right away.
+    """
     # keep KMS encryption enabled, so the KMS headers added to uploads are part of the signature
     monkeypatch.setattr(
         "gen3workflow.routes.s3.get_existing_kms_key_for_bucket",
@@ -224,6 +229,18 @@ def s3_client(app_url, addressing_style, access_token_patcher, monkeypatch):
 
 
 def object_key_received_by_s3(request: httpx.Request, addressing_style: str) -> str:
+    """
+    Get the object key that S3 would see in a request forwarded by the app. The path is decoded
+    the way S3 decodes it; with path-style addressing, the leading `/<bucket>/` is removed, and
+    with virtual-hosted style addressing, only the leading `/` is removed.
+
+    Args:
+        request (httpx.Request): a request received by the S3 mock
+        addressing_style (str): "virtual hosted style" or "path style"
+
+    Returns:
+        str: the decoded object key
+    """
     path = s3_view_of_request(request)[0]
     if addressing_style == "path style":
         assert path.startswith(f"/{BUCKET}/")
