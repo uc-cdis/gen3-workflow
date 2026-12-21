@@ -46,7 +46,7 @@ RUN ldd "$(/venv/bin/python -c 'from cryptography.hazmat.bindings import _rust; 
     && find /usr/sbin -mindepth 1 -maxdepth 1 -delete \
     && find /usr/bin -mindepth 1 -maxdepth 1 \
         ! -name python3.13 ! -name bash ! -name sh \
-        ! -name ls ! -name cat ! -name env \
+        ! -name coreutils ! -name ls ! -name cat ! -name env \
         -delete
 
 FROM scratch
