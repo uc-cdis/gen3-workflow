@@ -2,6 +2,14 @@
 
 Gen3Workflow (using [Funnel](https://ohsu-comp-bio.github.io/funnel) as the TES server) can be deployed to a Helm-based Gen3 instance by following these steps.
 
+Contents:
+- [Enable Gen3Workflow and required secrets](#enable-gen3workflow-and-required-secrets)
+- [Configure Gen3Workflow](#configure-gen3workflow)
+- [IAM Permissions (Crossplane vs Manual Setup)](#iam-permissions-crossplane-vs-manual-setup)
+- [Authorization setup](#authorization-setup)
+- [Test the deployment](#test-the-deployment)
+- [Configure the image upload endpoints](#configure-the-image-upload-endpoints)
+
 ---
 
 ## Enable Gen3Workflow and required secrets
@@ -96,7 +104,7 @@ gen3-workflow:
 
 ---
 
-## Authorization Setup
+## Authorization setup
 
 * Update your `user.yaml` as described in the [authorization guide](authorization.md).
 * After updating, run the `usersync` job to apply the changes.
@@ -106,3 +114,114 @@ gen3-workflow:
 ## Test the deployment
 * Follow the steps in [Run Nextflow workflows with Gen3Workflow](local_installation.md#run-nextflow-workflows-with-gen3workflow) to test the deployment using Nextflow workflows.
 * When deploying Gen3Workflow to a Gen3 instance, ensure `Gen3Workflow URL` is set to your commons' endpoint URL.
+
+---
+
+## Configure the image upload endpoints
+
+### Intro
+
+Users push their own container images to a per-user "staging" ECR repo (`<IMAGE_UPLOAD_STAGING_PREFIX>/<user ID>`). Once scanned and approved (which happens outside of this service), the images are available in the user's "approved" repo (`<IMAGE_UPLOAD_APPROVED_PREFIX>/<user ID>`) and can be used to run tasks.
+
+The staging and approved repos are in AWS accounts that are different from the account Gen3Workflow runs in: Gen3Workflow assumes the roles below to manage them.
+
+The `/images` endpoints are disabled unless all 3 role ARNs are configured.
+
+- `IMAGE_UPLOAD_MANAGER_ROLE_ARN`: Role used by the service to create and manage the user repos (staging account)
+- `IMAGE_UPLOAD_UPLOADER_ROLE_ARN`: Role assumed per user, with a session policy scoped to their own repo, to get an ECR token the user can use to upload an image (staging account)
+  - Also configure `IMAGE_UPLOAD_STAGING_REGION` and `IMAGE_UPLOAD_STAGING_PREFIX`
+- `IMAGE_UPLOAD_APPROVED_READER_ROLE_ARN`: Read-only role used by the service to list approved images (approved account)
+  - Also configure `IMAGE_UPLOAD_APPROVED_REGION` and `IMAGE_UPLOAD_APPROVED_PREFIX`
+
+### Sample IAM roles setup
+
+Policy to attach to the Gen3Workflow role, so it can assume the 3 roles:
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [{
+    "Effect": "Allow",
+    "Action": "sts:AssumeRole",
+    "Resource": [
+      "<IMAGE_UPLOAD_MANAGER_ROLE_ARN>",
+      "<IMAGE_UPLOAD_UPLOADER_ROLE_ARN>",
+      "<IMAGE_UPLOAD_APPROVED_READER_ROLE_ARN>"
+    ]
+  }]
+}
+```
+
+Trust policy of all 3 roles (only Gen3Workflow can assume them):
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [{
+    "Effect": "Allow",
+    "Principal": {"AWS": "<GEN3_WORKFLOW_ROLE_ARN>"},
+    "Action": "sts:AssumeRole"
+  }]
+}
+```
+
+Permissions of the manager role (staging account). If the repos are encrypted with
+a KMS key, the role also needs permissions on that key:
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [{
+    "Effect": "Allow",
+    "Action": [
+      "ecr:CreateRepository",
+      "ecr:TagResource",
+      "ecr:DescribeRepositories",
+      "ecr:DescribeImages",
+      "ecr:BatchDeleteImage"
+    ],
+    "Resource": "arn:aws:ecr:<IMAGE_UPLOAD_STAGING_REGION>:<STAGING_ACCOUNT_ID>:repository/<IMAGE_UPLOAD_STAGING_PREFIX>/*"
+  }]
+}
+```
+
+Permissions of the uploader role (staging account). For each request, Gen3Workflow
+narrows these permissions down to the requesting user's own repo with a session policy:
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Action": [
+        "ecr:BatchCheckLayerAvailability",
+        "ecr:GetDownloadUrlForLayer",
+        "ecr:BatchGetImage",
+        "ecr:PutImage",
+        "ecr:InitiateLayerUpload",
+        "ecr:UploadLayerPart",
+        "ecr:CompleteLayerUpload"
+      ],
+      "Resource": "arn:aws:ecr:<IMAGE_UPLOAD_STAGING_REGION>:<STAGING_ACCOUNT_ID>:repository/<IMAGE_UPLOAD_STAGING_PREFIX>/*"
+    },
+    {
+      "Effect": "Allow",
+      "Action": "ecr:GetAuthorizationToken",
+      "Resource": "*"
+    }
+  ]
+}
+```
+
+Permissions of the reader role (approved account):
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [{
+    "Effect": "Allow",
+    "Action": [
+      "ecr:DescribeRepositories",
+      "ecr:DescribeImages",
+      "ecr:ListImages"
+    ],
+    "Resource": "arn:aws:ecr:<IMAGE_UPLOAD_APPROVED_REGION>:<APPROVED_ACCOUNT_ID>:repository/<IMAGE_UPLOAD_APPROVED_PREFIX>/*"
+  }]
+}
+```

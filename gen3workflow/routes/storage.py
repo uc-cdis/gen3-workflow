@@ -53,6 +53,10 @@ async def storage_setup(background_tasks: BackgroundTasks, auth=Depends(Auth)) -
 
         storage_info["s3files_filesystem_id"] = fs_id
         # TODO: Tracked in ticket -- https://ctds-planx.atlassian.net/browse/MIDRC-1321
+        # TODO: maybe this should check the file system status, and if there is an error,
+        # log the status and statusMessage - but not return the details to the user.
+        # If misconfigured, clear the cache and set it up again. If still misconfigured
+        # after 1h(?), delete it and recreate it.
         # filesystem_status = s3_files.get_s3files_setup_status(fs_id)
         # storage_info["status"] = filesystem_status
 
