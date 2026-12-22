@@ -78,7 +78,7 @@ curl -s "${GEN3_URL}/workflows/images" -H "Authorization: Bearer ${ACCESS_TOKEN}
   jq -r '.images[] | [.repository, .tag, .scan_status, .image] | @tsv'
 ```
 
-Each image is listed as `staging` (pushed, not usable yet) or `approved` (usable in workflows), along with its scan status. TODO update this if the scan status cannot be returned to users
+Each image is listed as `staging` (pushed, not usable yet) or `approved` (usable in workflows), along with its scan status. TODO update text and command if the scan status cannot be returned to users
 
 ## 5. Use an approved image in a workflow
 
