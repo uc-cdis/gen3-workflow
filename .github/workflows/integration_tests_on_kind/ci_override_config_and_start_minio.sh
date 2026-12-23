@@ -80,7 +80,56 @@ yq eval -i '.funnel.postgresql.enabled = false' funnel.yaml
 yq eval -i '.funnel.Kubernetes.NodeSelector = {}' funnel.yaml
 yq eval -i '.funnel.Kubernetes.Tolerations = []' funnel.yaml
 yq eval -i '.funnel.Kubernetes.Worker.PriorityClassName = ""' funnel.yaml
-yq eval -i '.funnel.Kubernetes.Storage.type = "mountpoint_s3"' funnel.yaml
+
+# Funnel Worker + Executor storage (S3 bucket). Replace the whole `Storage` block, so that the
+# default `type: s3files` is dropped. Funnel receives this block as-is, so the Minio settings
+# (`endpoint-url`, `force-path-style`, `authenticationSource: driver`) must be set here.
+cat <<EOF > temp-funnel-storage.yaml
+WorkspaceVolume: workspace
+volumeMounts:
+  - name: workspace        # worker-only view of the whole bucket; MountedRead reads from here
+    mountPath: /mnt/s3
+volumeClaimTemplates:
+  - metadata:
+      name: workspace      # Funnel creates the PVC as "<taskId>-workspace"
+    spec:
+      storageClassName: ""
+      volumeName: funnel-worker-pv-{{.TaskId}}
+      accessModes: [ReadWriteMany]
+      resources:
+        requests:
+          storage: 10Mi
+persistentVolumeTemplates:
+  - apiVersion: v1
+    kind: PersistentVolume
+    metadata:
+      name: funnel-worker-pv-{{.TaskId}}
+    spec:
+      storageClassName: ""
+      accessModes: [ReadWriteMany]
+      persistentVolumeReclaimPolicy: Retain
+      capacity:
+        storage: 10Mi
+      mountOptions:
+        - allow-delete
+        - allow-overwrite
+        - incremental-upload
+        - allow-other
+        - region={{.Region}}
+        - file-mode=0755
+        - endpoint-url=${MINIO_SERVICE_URL}
+        - force-path-style
+      csi:
+        driver: s3.csi.aws.com
+        volumeHandle: s3-csi-{{.TaskId}}
+        volumeAttributes:
+          bucketName: "{{.Bucket}}"
+          authenticationSource: driver
+          stsRegion: us-east-1
+EOF
+yq eval -i '.funnel.Kubernetes.Storage = load("temp-funnel-storage.yaml")' funnel.yaml
+rm temp-funnel-storage.yaml
+
 # Configure `endpoint_url`, `authenticationSource` and `stsRegion` so the PVs talk to Minio
 # instead of AWS S3.
 MINIO_SERVICE_URL=$MINIO_SERVICE_URL yq eval -i '.funnel.endpoint_url = strenv(MINIO_SERVICE_URL)' funnel.yaml
